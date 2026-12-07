@@ -6,7 +6,7 @@ import time
 import threading
 
 from pydantic import Field
-from src.model.options import ValidatedModel
+from trscribe.model.options import ValidatedModel
 
 
 class ProgressTiming(ValidatedModel):

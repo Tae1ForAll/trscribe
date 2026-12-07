@@ -8,17 +8,17 @@ import unittest
 from unittest.mock import patch
 
 from pydantic import ValidationError
-from src.cli import main
-from src.core.device import check_device, select_device, DeviceReport
-from src.core.file_manager import FileManager, FileType, timestamp
-from src.core.transcribe_generator import arrange_segments, generate_subtitles
-from src.model.options import DeviceType, ModelSize, SubtitleSegment, TranscriptionRequest, TranscribeOptions
+from trscribe.cli import main
+from trscribe.core.device import check_device, select_device, DeviceReport
+from trscribe.core.file_manager import FileManager, FileType, timestamp
+from trscribe.core.transcribe_generator import arrange_segments, generate_subtitles
+from trscribe.model.options import DeviceType, ModelSize, SubtitleSegment, TranscriptionRequest, TranscribeOptions
 
 
 class TranscriberTests(unittest.TestCase):
     def test_installed_entrypoint_routes_commands(self):
         """Verify the launcher prepares CUDA and handles direct paths, subcommands, and help."""
-        from src.cli import entrypoint
+        from trscribe.cli import entrypoint
 
         cases = [
             (["recording.mp4", "--device", "cuda"], ["transcribe", "recording.mp4", "--device", "cuda"]),
@@ -28,26 +28,26 @@ class TranscriberTests(unittest.TestCase):
         ]
         for arguments, expected in cases:
             with self.subTest(arguments=arguments), \
-                 patch('src.core.environment.setup') as setup, \
-                 patch('src.cli.sys.argv', ['transcribe', *arguments]), \
-                 patch('src.cli.main', return_value=0) as main:
+                 patch('trscribe.core.environment.setup') as setup, \
+                 patch('trscribe.cli.sys.argv', ['trscribe', *arguments]), \
+                 patch('trscribe.cli.main', return_value=0) as main:
                 self.assertEqual(entrypoint(), 0)
                 setup.assert_called_once_with()
                 main.assert_called_once_with(expected)
 
     def test_cuda_library_setup_preserves_module_invocation(self):
         """Verify CUDA setup restarts module commands once with installed library paths."""
-        from src.core.environment import setup
-        with patch('src.core.environment.sys.platform', 'linux'), \
-             patch('src.core.environment.site.getsitepackages', return_value=['/packages']), \
-             patch('src.core.environment.site.getusersitepackages', return_value='/packages'), \
-             patch('src.core.environment.Path.is_dir', return_value=True), \
-             patch('src.core.environment.sys.orig_argv', ['python', '-m', 'src', 'check-device']), \
+        from trscribe.core.environment import setup
+        with patch('trscribe.core.environment.sys.platform', 'linux'), \
+             patch('trscribe.core.environment.site.getsitepackages', return_value=['/packages']), \
+             patch('trscribe.core.environment.site.getusersitepackages', return_value='/packages'), \
+             patch('trscribe.core.environment.Path.is_dir', return_value=True), \
+             patch('trscribe.core.environment.sys.orig_argv', ['python', '-m', 'trscribe', 'check-device']), \
              patch.dict('os.environ', {'LD_LIBRARY_PATH': '/existing'}, clear=True), \
-             patch('src.core.environment.os.execve') as restart:
+             patch('trscribe.core.environment.os.execve') as restart:
             setup()
             executable, arguments, environment = restart.call_args.args
-            self.assertEqual(arguments, [executable, '-m', 'src', 'check-device'])
+            self.assertEqual(arguments, [executable, '-m', 'trscribe', 'check-device'])
             self.assertEqual(environment['LD_LIBRARY_PATH'],
                              '/packages/nvidia/cublas/lib:/packages/nvidia/cudnn/lib:/existing')
             restart.reset_mock()
@@ -113,10 +113,10 @@ class TranscriberTests(unittest.TestCase):
         """Verify GPU detection handles available devices, invalid indices, and missing libraries."""
         backend = SimpleNamespace(get_cuda_device_count=lambda: 1,
                                   get_supported_compute_types=lambda *args: {'float32', 'float16'})
-        with patch.dict(sys.modules, {'ctranslate2': backend}), patch('src.core.device.ctypes.CDLL'):
+        with patch.dict(sys.modules, {'ctranslate2': backend}), patch('trscribe.core.device.ctypes.CDLL'):
             self.assertTrue(check_device().cuda_available)
             self.assertFalse(check_device(1).cuda_available)
-        with patch.dict(sys.modules, {'ctranslate2': backend}), patch('src.core.device.ctypes.CDLL', side_effect=OSError('missing')):
+        with patch.dict(sys.modules, {'ctranslate2': backend}), patch('trscribe.core.device.ctypes.CDLL', side_effect=OSError('missing')):
             self.assertFalse(check_device().cuda_available)
         with self.assertRaises(ValidationError):
             check_device(-1)
@@ -124,7 +124,7 @@ class TranscriberTests(unittest.TestCase):
     def test_cpu_fallback_and_explicit_cuda_failure(self):
         """Verify automatic CPU fallback and errors for unsupported device or precision choices."""
         report = DeviceReport(cpu_compute_types=['int8', 'float32'], issues=['No GPU'])
-        with patch('src.core.device.check_device', return_value=report):
+        with patch('trscribe.core.device.check_device', return_value=report):
             self.assertEqual(select_device(DeviceType.AUTO, 'auto'), ('cpu', 'int8'))
             with self.assertRaises(RuntimeError):
                 select_device(DeviceType.NVIDIA_CUDA, 'auto')
@@ -134,7 +134,7 @@ class TranscriberTests(unittest.TestCase):
     def test_transcription_passes_cpu_precision_and_consumes_generator(self):
         """Verify mocked transcription consumes lazy segments and returns validated cues."""
         model = SimpleNamespace(transcribe=lambda *args, **kwargs: (iter(self.segments), None))
-        with patch('src.core.transcribe_generator.select_device', return_value=('cpu', 'int8')), \
+        with patch('trscribe.core.transcribe_generator.select_device', return_value=('cpu', 'int8')), \
              patch.dict(sys.modules, {'faster_whisper': SimpleNamespace(WhisperModel=lambda *args, **kwargs: model)}):
             result = generate_subtitles(str(self.media), ModelSize.TINY, extra_display_time=0.0)
         self.assertEqual(len(result), 2)
@@ -143,14 +143,14 @@ class TranscriberTests(unittest.TestCase):
         """Verify an existing output file stops the CLI before transcription starts."""
         output = Path(self.temp.name) / 'sub.srt'
         output.write_text('keep me')
-        with patch('src.core.transcribe_generator.generate_subtitles') as generate, contextlib.redirect_stderr(io.StringIO()):
+        with patch('trscribe.core.transcribe_generator.generate_subtitles') as generate, contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(main(['transcribe', str(self.media), '-o', str(output)]), 1)
             generate.assert_not_called()
         self.assertEqual(output.read_text(), 'keep me')
 
     def test_cli_check_json_and_exit_status(self):
         """Verify JSON diagnostics and a failing exit status when required CUDA is unavailable."""
-        with patch('src.core.device.check_device', return_value=DeviceReport()), contextlib.redirect_stdout(io.StringIO()) as output:
+        with patch('trscribe.core.device.check_device', return_value=DeviceReport()), contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(main(['check-device', '--json', '--require-cuda']), 1)
             self.assertIn('"cuda_available": false', output.getvalue())
 

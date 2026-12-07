@@ -23,5 +23,5 @@ def setup():
         return
     environment = os.environ.copy()
     environment['LD_LIBRARY_PATH'] = ':'.join([*missing, *existing_paths])
-    # Preserve interpreter flags and module invocation (python -m src).
+    # Preserve interpreter flags and module invocation (python -m trscribe).
     os.execve(sys.executable, [sys.executable, *sys.orig_argv[1:]], environment)

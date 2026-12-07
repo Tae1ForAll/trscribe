@@ -1,25 +1,37 @@
 """Interactive terminal menu for configuring and running subtitle generation."""
 
+from getpass import getpass
 from pathlib import Path
 import shutil
 import sys
 import textwrap
 from typing import Literal
 
-from pydantic import Field, model_validator
-from src.core.device import check_device
-from src.core.progress import LoadingIndicator
-from src.core.preset_store import CustomPresets, load_presets, save_presets, preset_path
-from src.core.languages import Lang
-from src.model.options import (
+from pydantic import Field, SecretStr, model_validator
+from trscribe.core.credential_store import (
+    credentials_path,
+    load_credentials,
+    mask,
+    remove_api_key,
+    resolve_api_key,
+    save_api_key,
+)
+from trscribe.core.device import check_device
+from trscribe.core.progress import LoadingIndicator
+from trscribe.core.preset_store import CustomPresets, load_presets, save_presets, preset_path
+from trscribe.core.languages import Lang
+from trscribe.model.options import (
+    DEFAULT_LLM_MODELS,
     DeviceType,
     ExportRequest,
+    LLMProvider,
     ModelSize,
     TranscriptionRequest,
     TranscribeOptions,
+    TranslationRequest,
     ValidatedModel,
 )
-from src.model.presets import ParameterPreset, preset_options
+from trscribe.model.presets import ParameterPreset, preset_options
 
 BANNER = r"""
  TTTTT  RRRR    SSSS   CCCC  RRRR   IIIII  BBBB   EEEEE
@@ -56,7 +68,7 @@ class PromptText(ValidatedModel):
 
 
 class MenuChoice(ValidatedModel):
-    value: Literal["1", "2", "3", "4", "5", "q"]
+    value: Literal["1", "2", "3", "4", "5", "6", "q"]
 
 
 class YesNo(ValidatedModel):
@@ -144,6 +156,7 @@ def show_status(settings: SessionSettings):
     print("  3. Change parameters preset")
     print("  4. View preset details")
     print("  5. Create custom preset")
+    print("  6. Manage LLM API keys (translation)")
     print("\n  q. Quit")
 
 
@@ -256,9 +269,66 @@ def create_preset(settings: SessionSettings) -> SessionSettings:
     return result
 
 
+def ask_yes(message: str) -> bool:
+    """Ask a yes/no question that defaults to no."""
+    return YesNo(value=prompt(message, "n").lower()).value in {"y", "yes"}
+
+
+def ask_api_key(provider: LLMProvider) -> SecretStr | None:
+    """Read a hidden API key and offer to save it; blank input lets the SDK find credentials."""
+    entered = getpass(f"{provider.value} API key (input hidden; Enter to skip): ").strip()
+    if not entered:
+        return None
+    if ask_yes("Save this key for later runs? [y/N]: "):
+        print(f"Saved {provider.value} API key to {save_api_key(provider, entered)}")
+    return SecretStr(entered)
+
+
+def ask_translation() -> TranslationRequest | None:
+    """Optionally collect LLM translation settings for this run."""
+    target = prompt("Translate subtitles with an LLM? Target language code [none]: ", "none")
+    if target.lower() in {"none", "n", "no"}:
+        return None
+    lang = Lang(target)
+    names = "/".join(provider.value for provider in LLMProvider)
+    provider = LLMProvider(prompt(f"LLM provider [anthropic] ({names}): ", "anthropic").lower())
+    default_model = DEFAULT_LLM_MODELS[provider]
+    model = prompt(f"Model [{default_model}]: ", default_model)
+    api_key = resolve_api_key(provider)
+    if api_key is None:
+        api_key = ask_api_key(provider)
+    return TranslationRequest(target_lang=lang, provider=provider, model=model, api_key=api_key)
+
+
+def manage_keys():
+    """Show saved keys and let the user save or remove one."""
+    saved = load_credentials().keys
+    print_section(
+        "MANAGE LLM API KEYS",
+        [
+            *[f"{p.value}: {mask(saved[p]) if p in saved else 'not saved'}" for p in LLMProvider],
+            "",
+            f"File: {credentials_path()} (readable only by you)",
+            "Environment variables ANTHROPIC_API_KEY / OPENAI_API_KEY take priority over saved keys.",
+        ],
+    )
+    action = prompt("Action [back] (set/remove/back): ", "back").lower()
+    if action == "back":
+        return
+    if action not in {"set", "remove"}:
+        raise ValueError("Choose set, remove, or back")
+    names = "/".join(provider.value for provider in LLMProvider)
+    provider = LLMProvider(prompt(f"Provider ({names}): ").lower())
+    if action == "remove":
+        print("Removed." if remove_api_key(provider) else "Nothing saved for that provider.")
+        return
+    entered = getpass(f"{provider.value} API key (input hidden): ").strip()
+    print(f"Saved {provider.value} API key to {save_api_key(provider, entered)}")
+
+
 def run_interactive(settings: SessionSettings):
     """Collect run inputs, validate them, and generate subtitles with the active preset."""
-    from src.cli import execute_transcription
+    from trscribe.cli import execute_transcription
 
     print_section(
         "RUN SUBTITLE GENERATION",
@@ -279,6 +349,7 @@ def run_interactive(settings: SessionSettings):
     output = ExportRequest(path=prompt_path(f"Output path [{default_output}]: ", str(default_output)), format=format)
     language = prompt("Language code [auto]: ", "auto")
     normalize = YesNo(value=prompt("Normalize audio before transcription? [y/N]: ", "n").lower()).value
+    translation = ask_translation()
     request = TranscriptionRequest(
         file_input=file_input,
         model_size=settings.model_size,
@@ -289,15 +360,21 @@ def run_interactive(settings: SessionSettings):
     )
     if output.path.resolve() == request.file_input.resolve():
         raise ValueError("Output must not replace the input media")
-    if output.path.exists():
-        answer = YesNo(value=prompt("Output exists. Overwrite? [y/N]: ", "n").lower()).value
-        if answer not in {"y", "yes"}:
+    existing = [output.path] if output.path.exists() else []
+    if translation is not None:
+        from trscribe.cli import translated_path
+
+        translated = translated_path(output.path, translation.target_lang)
+        existing += [translated] if translated.exists() else []
+    if existing:
+        names = ", ".join(str(path) for path in existing)
+        if not ask_yes(f"Output exists ({names}). Overwrite? [y/N]: "):
             print("Run cancelled; existing output kept.")
             return
         output = ExportRequest(path=output.path, format=output.format, overwrite=True)
     print(f"Running {settings.model_size.value} with the {settings.preset} preset...")
     print("Model weights may download on first use.")
-    execute_transcription(request, output)
+    execute_transcription(request, output, translation)
 
 
 def interactive_main() -> int:
@@ -331,6 +408,8 @@ def interactive_main() -> int:
                     view_preset(settings)
                 elif choice == "5":
                     settings = create_preset(settings)
+                elif choice == "6":
+                    manage_keys()
             except (ValueError, TypeError, OSError, RuntimeError, ImportError) as exc:
                 print(f"Error: {exc}")
                 print("Please try again; your model and preset selection are retained.")

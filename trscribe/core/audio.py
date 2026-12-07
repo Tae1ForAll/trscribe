@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 
 from pydantic import ConfigDict, Field, field_validator
-from src.model.options import TranscriptionRequest, ValidatedModel
+from trscribe.model.options import TranscriptionRequest, ValidatedModel
 
 
 class AudioTiming(ValidatedModel):

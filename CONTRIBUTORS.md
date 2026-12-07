@@ -14,13 +14,13 @@ python -m pip install -e .
 
 On Windows, create the environment with `python -m venv .venv` and activate it with `.venv\Scripts\Activate.ps1` in PowerShell. If you already use `venv312`, activate that environment instead.
 
-Editable installation makes source changes available to the `transcribe` command immediately. Reinstall after changing package dependencies or command entry points in `pyproject.toml`.
+Editable installation makes source changes available to the `trscribe` command immediately. Reinstall after changing package dependencies or command entry points in `pyproject.toml`.
 
 For Linux CUDA development, install the existing optional dependencies:
 
 ```bash
 python -m pip install -e ".[cuda]"
-transcribe check-device
+trscribe check-device
 ```
 
 FFmpeg and ffprobe must be on PATH to exercise audio normalization. They are not needed for the standard transcription path. A GPU and downloaded model weights are not required for the automated test suite.
@@ -29,31 +29,31 @@ Use **pip** for package management. As required by `AGENTS.md`, ask for confirma
 
 ## Project layout
 
-The Python package is currently named `src`; this is also the import path. Setuptools includes `src` and its subpackages explicitly.
+The Python package is named `trscribe`; this is also the import path. Setuptools includes `trscribe` and its subpackages explicitly.
 
 | Path | Responsibility |
 | --- | --- |
-| `pyproject.toml` | Package metadata, dependencies, and the `transcribe` entry point. |
-| `src/__main__.py` | Support for `python -m src`. |
-| `src/cli.py` | Startup, argument parsing, and the shared transcription/export workflow. |
-| `src/interactive.py` | Terminal panels, prompts, session settings, and custom preset creation. |
-| `src/model/options.py` | Pydantic request models, subtitle cues, and model/device enums. |
-| `src/model/presets.py` | Built-in `default` and `sensitive` preset definitions. |
-| `src/core/environment.py` | Linux CUDA library search-path setup before backend use. |
-| `src/core/device.py` | CTranslate2 device diagnostics and compute-type selection. |
-| `src/core/transcribe_generator.py` | Whisper inference, cue validation, timing alignment, and display extension. |
-| `src/core/progress.py` | Terminal progress based on media duration and segment timestamps, with plain status output when redirected. |
-| `src/core/audio.py` | Optional FFmpeg normalization and temporary audio lifecycle. |
-| `src/core/file_manager.py` | SRT, VTT, and ASS serialization plus SRT import. |
-| `src/core/preset_store.py` | Validation, loading, and atomic saving of custom presets. |
-| `src/core/languages.py` | Supported language-code enum. |
+| `pyproject.toml` | Package metadata, dependencies, and the `trscribe` entry point. |
+| `trscribe/__main__.py` | Support for `python -m trscribe`. |
+| `trscribe/cli.py` | Startup, argument parsing, and the shared transcription/export workflow. |
+| `trscribe/interactive.py` | Terminal panels, prompts, session settings, and custom preset creation. |
+| `trscribe/model/options.py` | Pydantic request models, subtitle cues, and model/device enums. |
+| `trscribe/model/presets.py` | Built-in `default` and `sensitive` preset definitions. |
+| `trscribe/core/environment.py` | Linux CUDA library search-path setup before backend use. |
+| `trscribe/core/device.py` | CTranslate2 device diagnostics and compute-type selection. |
+| `trscribe/core/transcribe_generator.py` | Whisper inference, cue validation, timing alignment, and display extension. |
+| `trscribe/core/progress.py` | Terminal progress based on media duration and segment timestamps, with plain status output when redirected. |
+| `trscribe/core/audio.py` | Optional FFmpeg normalization and temporary audio lifecycle. |
+| `trscribe/core/file_manager.py` | SRT, VTT, and ASS serialization plus SRT import. |
+| `trscribe/core/preset_store.py` | Validation, loading, and atomic saving of custom presets. |
+| `trscribe/core/languages.py` | Supported language-code enum. |
 | `tests/` | Automated tests using the standard-library `unittest` framework. |
 
-Root scripts such as `repaire.py`, `fixformat.py`, and `test_only.py` are standalone utilities or manual examples. Do not import them into the application: some perform file operations or transcription at import time. Reusable application code belongs in `src/`.
+Root scripts such as `repaire.py`, `fixformat.py`, and `test_only.py` are standalone utilities or manual examples. Do not import them into the application: some perform file operations or transcription at import time. Reusable application code belongs in `trscribe/`.
 
 ## How a transcription runs
 
-1. `src.cli.entrypoint()` prepares the Linux CUDA library search path. With no arguments, it opens interactive mode; otherwise it routes to the CLI parser.
+1. `trscribe.cli.entrypoint()` prepares the Linux CUDA library search path. With no arguments, it opens interactive mode; otherwise it routes to the CLI parser.
 2. The CLI or interactive prompts construct validated `TranscriptionRequest` and `ExportRequest` objects.
 3. `execute_transcription()` checks output protection before starting expensive work.
 4. `generate_subtitles()` selects a device and compute type, optionally prepares normalized audio, loads the Whisper model, and consumes its segment iterator.
@@ -86,7 +86,7 @@ Tests that exercise persistence should patch the storage path into a temporary d
 
 ### Add a model
 
-Add the supported identifier to `ModelSize` in `src/model/options.py`. CLI choices and the interactive model list derive from the enum. Check that the installed faster-whisper version accepts the identifier, then update the model list in the user README.
+Add the supported identifier to `ModelSize` in `trscribe/model/options.py`. CLI choices and the interactive model list derive from the enum. Check that the installed faster-whisper version accepts the identifier, then update the model list in the user README.
 
 ### Add a transcription parameter
 
@@ -144,22 +144,22 @@ Inference and GPU responses are mocked. Real audio-conversion tests use generate
 Useful checks after changing Python code:
 
 ```bash
-python -m compileall -q src
+python -m compileall -q trscribe
 python -m pip check
 git diff --check
 ```
 
-For a manual interface check, launch `transcribe`, change a model or preset, inspect details, and quit. For a real inference check, use a short media file you are allowed to process and a distinct output path:
+For a manual interface check, launch `trscribe`, change a model or preset, inspect details, and quit. For a real inference check, use a short media file you are allowed to process and a distinct output path:
 
 ```bash
-transcribe sample.wav --model tiny --device cpu -o sample-check.srt
+trscribe sample.wav --model tiny --device cpu -o sample-check.srt
 ```
 
 That command may download model weights. Validate CUDA separately on a machine where the GPU is accessible. A restricted execution environment can hide a working host GPU, so compare its results with diagnostics from a normal terminal before concluding the driver is broken.
 
 ## Preparing a contribution
 
-- Keep application code in `src/` and tests in `tests/`.
+- Keep application code in `trscribe/` and tests in `tests/`.
 - Add a brief explanatory docstring to every new function.
 - Preserve existing local changes and keep edits focused on the requested behavior.
 - Add meaningful tests for new behavior and failure paths; documentation-only edits do not need new tests.

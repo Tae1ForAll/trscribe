@@ -6,19 +6,19 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from src.cli import entrypoint
-from src.core.device import DeviceReport
-from src.interactive import interactive_main, run_interactive, SessionSettings, show_status
-from src.model.options import ModelSize
-from src.model.presets import ParameterPreset, preset_options
+from trscribe.cli import entrypoint
+from trscribe.core.device import DeviceReport
+from trscribe.interactive import interactive_main, run_interactive, SessionSettings, show_status
+from trscribe.model.options import ModelSize
+from trscribe.model.presets import ParameterPreset, preset_options
 
 
 class InteractiveTests(unittest.TestCase):
     def test_bare_command_opens_interactive_mode(self):
         """Route the bare command to the interactive menu after CUDA setup."""
-        with patch('src.core.environment.setup') as setup, \
-             patch('src.cli.sys.argv', ['transcribe']), \
-             patch('src.interactive.interactive_main', return_value=0) as interactive:
+        with patch('trscribe.core.environment.setup') as setup, \
+             patch('trscribe.cli.sys.argv', ['trscribe']), \
+             patch('trscribe.interactive.interactive_main', return_value=0) as interactive:
             self.assertEqual(entrypoint(), 0)
             setup.assert_called_once_with()
             interactive.assert_called_once_with()
@@ -43,9 +43,9 @@ class InteractiveTests(unittest.TestCase):
         """Retain successful model and preset changes while recovering from invalid input."""
         inputs = ['wrong', '2', 'invalid-model', '2', 'tiny', '3', 'sensitive', '1', 'q']
         report = DeviceReport(cpu_compute_types=['int8'])
-        with patch('src.interactive.check_device', return_value=report), \
+        with patch('trscribe.interactive.check_device', return_value=report), \
              patch('builtins.input', side_effect=inputs), \
-             patch('src.interactive.run_interactive') as run, \
+             patch('trscribe.interactive.run_interactive') as run, \
              contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(interactive_main(), 0)
             settings = run.call_args.args[0]
@@ -60,7 +60,7 @@ class InteractiveTests(unittest.TestCase):
         for available in (False, True):
             report = DeviceReport(cuda_available=available, device_count=int(available),
                                   compute_types=['float16'] if available else [], cpu_compute_types=['int8'])
-            with patch('src.interactive.check_device', return_value=report), contextlib.redirect_stdout(io.StringIO()) as output:
+            with patch('trscribe.interactive.check_device', return_value=report), contextlib.redirect_stdout(io.StringIO()) as output:
                 show_status(SessionSettings())
                 text = output.getvalue()
                 self.assertIn('CPU: available', text)
@@ -74,8 +74,8 @@ class InteractiveTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             media = Path(directory) / 'recording.wav'
             media.write_bytes(b'input')
-            with patch('builtins.input', side_effect=[str(media), 'vtt', '', 'en', 'y']), \
-                 patch('src.core.transcribe_generator.generate_subtitles', return_value=[]) as generate, \
+            with patch('builtins.input', side_effect=[str(media), 'vtt', '', 'en', 'y', '']), \
+                 patch('trscribe.core.transcribe_generator.generate_subtitles', return_value=[]) as generate, \
                  contextlib.redirect_stdout(io.StringIO()):
                 run_interactive(SessionSettings(model_size=ModelSize.BASE, preset=ParameterPreset.SENSITIVE))
                 self.assertEqual(generate.call_args.args[1], ModelSize.BASE)
@@ -91,8 +91,8 @@ class InteractiveTests(unittest.TestCase):
             media.write_bytes(b'input')
             output = media.with_suffix('.srt')
             output.write_text('keep')
-            with patch('builtins.input', side_effect=[str(media), '', '', '', '', 'n']), \
-                 patch('src.cli.execute_transcription') as execute, \
+            with patch('builtins.input', side_effect=[str(media), '', '', '', '', '', 'n']), \
+                 patch('trscribe.cli.execute_transcription') as execute, \
                  contextlib.redirect_stdout(io.StringIO()):
                 run_interactive(SessionSettings())
                 execute.assert_not_called()
@@ -100,9 +100,9 @@ class InteractiveTests(unittest.TestCase):
 
     def test_run_failure_returns_to_menu(self):
         """Recover from a transcription failure without discarding session settings."""
-        with patch('src.interactive.check_device', return_value=DeviceReport()), \
+        with patch('trscribe.interactive.check_device', return_value=DeviceReport()), \
              patch('builtins.input', side_effect=['1', 'q']), \
-             patch('src.interactive.run_interactive', side_effect=RuntimeError('inference failed')), \
+             patch('trscribe.interactive.run_interactive', side_effect=RuntimeError('inference failed')), \
              contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(interactive_main(), 0)
             self.assertIn('inference failed', output.getvalue())
@@ -110,7 +110,7 @@ class InteractiveTests(unittest.TestCase):
     def test_eof_and_interrupt_exit_cleanly(self):
         """Exit without a traceback on closed input or Ctrl-C."""
         for error, expected in [(EOFError(), 0), (KeyboardInterrupt(), 130)]:
-            with patch('src.interactive.check_device', return_value=DeviceReport()), \
+            with patch('trscribe.interactive.check_device', return_value=DeviceReport()), \
                  patch('builtins.input', side_effect=error), contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(interactive_main(), expected)
 

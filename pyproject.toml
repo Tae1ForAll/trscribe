@@ -14,6 +14,8 @@ dependencies = [
     "ctranslate2==4.6.0",
     "pydantic==2.14.2",
     "srt==3.5.3",
+    "anthropic==2.17.0",
+    "openai==3.65.0",
 ]
 
 [project.optional-dependencies]
@@ -23,8 +25,8 @@ cuda = [
 ]
 
 [project.scripts]
-transcribe = "src.cli:entrypoint"
+trscribe = "trscribe.cli:entrypoint"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["src", "src.*"]
+include = ["trscribe", "trscribe.*"]

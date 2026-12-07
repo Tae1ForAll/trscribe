@@ -5,7 +5,7 @@
 
 ## Project Structure & Architecture
 
-- `src/`: main application source code.
+- `trscribe/`: main application source code.
 - `tests/`: test functions
 
 ## Rules & Tooling

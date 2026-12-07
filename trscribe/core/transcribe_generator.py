@@ -1,11 +1,11 @@
 """Validated faster-whisper transcription with CPU/CUDA selection."""
 
 from pathlib import Path
-from src.core.audio import prepared_audio
-from src.core.device import select_device
-from src.core.languages import Lang
-from src.core.progress import TranscriptionProgress, report_stage
-from src.model.options import (
+from trscribe.core.audio import prepared_audio
+from trscribe.core.device import select_device
+from trscribe.core.languages import Lang
+from trscribe.core.progress import TranscriptionProgress, report_stage
+from trscribe.model.options import (
     DeviceType,
     ModelSize,
     SubtitleSegment,

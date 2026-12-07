@@ -16,7 +16,7 @@ On Linux or macOS:
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e .
-transcribe
+trscribe
 ```
 
 On Windows PowerShell:
@@ -25,17 +25,17 @@ On Windows PowerShell:
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 python -m pip install -e .
-transcribe
+trscribe
 ```
 
 If you already use this project's `venv312` environment:
 
 ```bash
 source venv312/bin/activate
-transcribe
+trscribe
 ```
 
-Keep the environment activated when using `transcribe`. Once installed, the command works from any folder.
+Keep the environment activated when using `trscribe`. Once installed, the command works from any folder.
 
 The first transcription with a model downloads its weights, so it needs an internet connection and may take longer. Downloaded models are cached for later runs.
 
@@ -44,7 +44,7 @@ The first transcription with a model downloads its weights, so it needs an inter
 Start with no arguments:
 
 ```bash
-transcribe
+trscribe
 ```
 
 The start page shows CPU/CUDA availability, the selected model, and the active preset. The initial settings are model **small**, preset **default**, and automatic device selection.
@@ -86,7 +86,7 @@ Output:  /home/user/videos/meeting.srt
 Choose a different location in the interactive prompts or with `-o`:
 
 ```bash
-transcribe meeting.mp4 -o subtitles/meeting.srt
+trscribe meeting.mp4 -o subtitles/meeting.srt
 ```
 
 The destination folder must already exist. Interactive mode asks before replacing an existing file; command-line mode requires `--overwrite`. The tool refuses to replace your input media with subtitle output.
@@ -96,7 +96,7 @@ The destination folder must already exist. Interactive mode asks before replacin
 Generate SRT subtitles with automatic language and device selection:
 
 ```bash
-transcribe "path/to/meeting.mp4"
+trscribe "path/to/meeting.mp4"
 ```
 
 Put paths containing spaces inside quotes.
@@ -108,8 +108,8 @@ Put paths containing spaces inside quotes.
 - **ASS**: subtitles with a default text style.
 
 ```bash
-transcribe meeting.mp4 --format vtt
-transcribe meeting.mp4 --format ass -o subtitles/meeting.ass
+trscribe meeting.mp4 --format vtt
+trscribe meeting.mp4 --format ass -o subtitles/meeting.ass
 ```
 
 Use `--format` to choose the format; changing the output filename alone does not select it.
@@ -117,7 +117,7 @@ Use `--format` to choose the format; changing the output filename alone does not
 ### Choose a model
 
 ```bash
-transcribe meeting.mp4 --model medium
+trscribe meeting.mp4 --model medium
 ```
 
 Available model names: `tiny`, `base`, `small`, `medium`, `medium.en`, `large`, `large-v3`, and `turbo`.
@@ -129,16 +129,47 @@ The default is `small`. Model size affects processing time and memory requiremen
 Language detection is automatic unless you provide a code, such as `en`, `ja`, or `es`:
 
 ```bash
-transcribe meeting.mp4 --language en
-transcribe interview.mp4 --language ja --translate
+trscribe meeting.mp4 --language en
+trscribe interview.mp4 --language ja --translate
 ```
 
-`--translate` produces English subtitles from the spoken language. It does not choose an arbitrary target language.
+`--translate` produces English subtitles from the spoken language. It does not choose an arbitrary target language. To translate into any language, use an LLM (next section).
+
+### Translate subtitles into any language with an LLM
+
+After the subtitles are generated, TRSCRIBE can send their text to Claude (Anthropic) or OpenAI and write a second, translated file beside the original. Timings are kept as they are.
+
+```bash
+trscribe movie.mp4 --translate-to ko                          # Claude (default): movie.srt + movie.ko.srt
+trscribe movie.mp4 --translate-to es --llm-provider openai    # OpenAI
+trscribe movie.mp4 --translate-to fr --llm-model claude-sonnet-5-5
+```
+
+Default models: `claude-opus-5-5` (anthropic) and `gpt-5` (openai). Use `--llm-model` to pick another one.
+
+**API keys.** Each run uses the first key it finds, in this order:
+
+1. `--api-key KEY` for this run (add `--save-api-key` to also save it)
+2. the `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` environment variable
+3. a saved key
+
+Save a key once (you type it into a hidden prompt, so it stays out of your shell history):
+
+```bash
+trscribe api-key set anthropic
+trscribe api-key set openai
+trscribe api-key list          # shows only the last 4 characters
+trscribe api-key remove openai
+```
+
+Saved keys go in `~/.config/trscribe/credentials.json` (or `$XDG_CONFIG_HOME/trscribe/`), and only your user account can read that file. In the interactive menu, the run asks for an optional target language. If no key is found, it asks for one and offers to save it. Option **6** manages saved keys.
+
+Translation sends the subtitle text to the provider you choose, and that provider bills your account.
 
 ### Normalize audio before transcription
 
 ```bash
-transcribe meeting.mp4 --normalize
+trscribe meeting.mp4 --normalize
 ```
 
 Normalization prepares a temporary mono, 16 kHz WAV file before transcription. It also applies duration correction when audio timing metadata is available and accounts for the audio's start offset. Duration correction relies on accurate source metadata.
@@ -161,8 +192,8 @@ You can explicitly disable it with `--no-normalize`.
 For all command-line options:
 
 ```bash
-transcribe --help
-transcribe transcribe --help
+trscribe --help
+trscribe transcribe --help
 ```
 
 ## Use your NVIDIA GPU
@@ -170,7 +201,7 @@ transcribe transcribe --help
 Check whether CUDA is ready:
 
 ```bash
-transcribe check-device
+trscribe check-device
 ```
 
 The report shows visible CUDA devices, supported compute types, and detected problems. It does not download a model. A successful check does not guarantee that every model will fit in GPU memory.
@@ -186,13 +217,13 @@ You also need a working NVIDIA driver. The Linux launcher automatically finds th
 Choose a device explicitly:
 
 ```bash
-transcribe meeting.mp4 --device cuda
-transcribe meeting.mp4 --device cpu
+trscribe meeting.mp4 --device cuda
+trscribe meeting.mp4 --device cpu
 ```
 
 With the default `--device auto`, the tool selects CUDA when its compatibility check passes and otherwise uses CPU. Explicit `--device cuda` reports an error if CUDA is unavailable.
 
-For scripts, `transcribe check-device --json --require-cuda` prints JSON and returns a nonzero exit status when CUDA is unavailable.
+For scripts, `trscribe check-device --json --require-cuda` prints JSON and returns a nonzero exit status when CUDA is unavailable.
 
 ## Built-in and custom presets
 
@@ -222,8 +253,8 @@ Custom presets are saved in `~/.config/trscribe/presets.json`, or `$XDG_CONFIG_H
 
 | Problem | What to try |
 | --- | --- |
-| `transcribe: command not found` | Activate the environment where you installed the project. If needed, run `python -m pip install -e .` from the project folder. |
-| CUDA is unavailable | Run `transcribe check-device` for details and `nvidia-smi` to check driver/GPU visibility. You can use `--device cpu` meanwhile. |
+| `trscribe: command not found` | Activate the environment where you installed the project. If needed, run `python -m pip install -e .` from the project folder. |
+| CUDA is unavailable | Run `trscribe check-device` for details and `nvidia-smi` to check driver/GPU visibility. You can use `--device cpu` meanwhile. |
 | GPU memory error | Select a smaller model or run on CPU. |
 | Normalization cannot find FFmpeg | Install FFmpeg with ffprobe and make both commands available on PATH, or omit `--normalize`. |
 | Output already exists | Choose another filename or explicitly allow replacement. |
@@ -240,4 +271,4 @@ Run the test suite from the project folder:
 python -m unittest discover -s tests -v
 ```
 
-Tests do not download models or require a GPU. Audio conversion tests use FFmpeg when installed. The original module entry point, `python -m src`, also remains available.
+Tests do not download models or require a GPU. Audio conversion tests use FFmpeg when installed. You can also run it as a module with `python -m trscribe`.

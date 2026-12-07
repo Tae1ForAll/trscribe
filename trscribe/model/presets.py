@@ -1,6 +1,6 @@
 """Validated transcription presets matching the examples in test_only.py."""
 from enum import Enum
-from src.model.options import TranscribeOptions
+from trscribe.model.options import TranscribeOptions
 
 
 class ParameterPreset(str, Enum):

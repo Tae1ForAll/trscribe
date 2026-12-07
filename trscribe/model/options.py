@@ -4,8 +4,8 @@ from enum import Enum
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from src.core.languages import Lang
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator, model_validator
+from trscribe.core.languages import Lang
 
 
 class ModelSize(str, Enum):
@@ -91,3 +91,29 @@ class ExportRequest(ValidatedModel):
         if value.is_dir():
             raise ValueError("Output path is a directory")
         return value
+
+
+class LLMProvider(str, Enum):
+    ANTHROPIC = "anthropic"
+    OPENAI = "openai"
+
+
+DEFAULT_LLM_MODELS = {
+    LLMProvider.ANTHROPIC: "claude-opus-5-5",
+    LLMProvider.OPENAI: "gpt-5",
+}
+
+
+class TranslationRequest(ValidatedModel):
+    """Settings for translating generated subtitles with an LLM provider."""
+
+    target_lang: Lang
+    provider: LLMProvider = LLMProvider.ANTHROPIC
+    model: str | None = Field(default=None, min_length=1, max_length=100, pattern=r"^[A-Za-z0-9._:/@-]+$")
+    api_key: SecretStr | None = None
+    batch_size: int = Field(default=40, ge=1, le=200)
+
+    @property
+    def model_name(self) -> str:
+        """Return the requested model, or the provider's default model."""
+        return self.model or DEFAULT_LLM_MODELS[self.provider]

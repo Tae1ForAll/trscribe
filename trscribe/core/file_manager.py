@@ -4,7 +4,7 @@ from enum import Enum
 from pathlib import Path
 import html
 import srt
-from src.model.options import ExportRequest, SubtitleSegment
+from trscribe.model.options import ExportRequest, SubtitleSegment
 
 
 class FileType(str, Enum):
@@ -73,7 +73,7 @@ class FileManager:
     @staticmethod
     def import_subtitles(file_path):
         """Read an SRT file and validate cue timings before returning parsed subtitles."""
-        from src.model.options import TranscriptionRequest
+        from trscribe.model.options import TranscriptionRequest
         request = TranscriptionRequest(file_input=Path(file_path))
         with request.file_input.open(encoding='utf-8-sig') as stream:
             subtitles = list(srt.parse(stream.read()))

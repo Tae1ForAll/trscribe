@@ -6,8 +6,8 @@ import tempfile
 from typing import Annotated
 
 from pydantic import Field, model_validator
-from src.model.options import TranscribeOptions, ValidatedModel
-from src.model.presets import ParameterPreset
+from trscribe.model.options import TranscribeOptions, ValidatedModel
+from trscribe.model.presets import ParameterPreset
 
 PresetName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,39}$")]
 

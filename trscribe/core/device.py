@@ -3,7 +3,7 @@
 import ctypes
 import sys
 from pydantic import Field
-from src.model.options import ValidatedModel
+from trscribe.model.options import ValidatedModel
 
 
 class DeviceRequest(ValidatedModel):

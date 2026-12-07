@@ -7,9 +7,9 @@ import unittest
 from unittest.mock import patch
 
 from pydantic import ValidationError
-from src.core.preset_store import CustomPresets, load_presets, save_presets
-from src.interactive import SessionSettings, create_preset, view_preset, change_model, change_preset, run_interactive
-from src.model.options import TranscribeOptions, ModelSize
+from trscribe.core.preset_store import CustomPresets, load_presets, save_presets
+from trscribe.interactive import SessionSettings, create_preset, view_preset, change_model, change_preset, run_interactive
+from trscribe.model.options import TranscribeOptions, ModelSize
 
 
 class PresetTests(unittest.TestCase):
@@ -18,7 +18,7 @@ class PresetTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.path = Path(self.temp.name) / 'presets.json'
-        self.path_patch = patch('src.core.preset_store.preset_path', return_value=self.path)
+        self.path_patch = patch('trscribe.core.preset_store.preset_path', return_value=self.path)
         self.path_patch.start()
         self.addCleanup(self.path_patch.stop)
 
@@ -83,8 +83,8 @@ class PresetTests(unittest.TestCase):
         media.write_bytes(b'input')
         options = TranscribeOptions(beam_size=13, temperature=0.3, initial_prompt='Names')
         settings = SessionSettings(preset='mine', custom_presets={'mine': options})
-        with patch('builtins.input', side_effect=[str(media), '', '', '', '']), \
-             patch('src.core.transcribe_generator.generate_subtitles', return_value=[]) as generate, \
+        with patch('builtins.input', side_effect=[str(media), '', '', '', '', '']), \
+             patch('trscribe.core.transcribe_generator.generate_subtitles', return_value=[]) as generate, \
              contextlib.redirect_stdout(io.StringIO()):
             run_interactive(settings)
         for name, value in options.model_dump().items():

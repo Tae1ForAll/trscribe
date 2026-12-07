@@ -12,10 +12,10 @@ from unittest.mock import patch
 import wave
 
 from pydantic import ValidationError
-from src.cli import main
-from src.core.audio import AudioTiming, ProbeResult, prepared_audio, tempo_filter
-from src.core.transcribe_generator import generate_subtitles
-from src.model.options import ModelSize, TranscriptionRequest
+from trscribe.cli import main
+from trscribe.core.audio import AudioTiming, ProbeResult, prepared_audio, tempo_filter
+from trscribe.core.transcribe_generator import generate_subtitles
+from trscribe.model.options import ModelSize, TranscriptionRequest
 
 
 class AudioTests(unittest.TestCase):
@@ -32,7 +32,7 @@ class AudioTests(unittest.TestCase):
 
     def test_disabled_normalization_needs_no_external_tools(self):
         """Verify the default path uses the original media without invoking tools."""
-        with patch('src.core.audio.run_media_tool') as run:
+        with patch('trscribe.core.audio.run_media_tool') as run:
             with prepared_audio(TranscriptionRequest(file_input=self.input)) as (path, offset):
                 self.assertEqual(path, self.input)
                 self.assertEqual(offset, 0.0)
@@ -52,7 +52,7 @@ class AudioTests(unittest.TestCase):
 
     def test_missing_tools(self):
         """Report an actionable error when normalization tools are unavailable."""
-        with patch('src.core.audio.shutil.which', return_value=None):
+        with patch('trscribe.core.audio.shutil.which', return_value=None):
             with self.assertRaisesRegex(RuntimeError, 'requires ffmpeg'):
                 with prepared_audio(TranscriptionRequest(file_input=self.input, normalize=True)):
                     self.fail('Normalization should not proceed')
@@ -62,9 +62,9 @@ class AudioTests(unittest.TestCase):
         original = ProbeResult(streams=[AudioTiming(start_time=12.0, duration=1.0)],
                                format=AudioTiming(start_time=10.0))
         converted = ProbeResult(streams=[AudioTiming(duration=1.1)])
-        with patch('src.core.audio.shutil.which', return_value='/tool'), \
-             patch('src.core.audio.probe_audio', side_effect=[original, converted]), \
-             patch('src.core.audio.run_media_tool') as run:
+        with patch('trscribe.core.audio.shutil.which', return_value='/tool'), \
+             patch('trscribe.core.audio.probe_audio', side_effect=[original, converted]), \
+             patch('trscribe.core.audio.run_media_tool') as run:
             with prepared_audio(TranscriptionRequest(file_input=self.input, normalize=True)) as (path, offset):
                 self.assertEqual(path.name, 'corrected.wav')
                 self.assertEqual(offset, 2.0)
@@ -76,10 +76,10 @@ class AudioTests(unittest.TestCase):
 
     def test_missing_duration_skips_speed_correction(self):
         """Avoid guessing an audio duration from a longer video container."""
-        with patch('src.core.audio.shutil.which', return_value='/tool'), \
-             patch('src.core.audio.probe_audio', side_effect=[ProbeResult(streams=[AudioTiming()]),
+        with patch('trscribe.core.audio.shutil.which', return_value='/tool'), \
+             patch('trscribe.core.audio.probe_audio', side_effect=[ProbeResult(streams=[AudioTiming()]),
                                                             ProbeResult(streams=[AudioTiming(duration=1.0)])]), \
-             patch('src.core.audio.run_media_tool') as run:
+             patch('trscribe.core.audio.run_media_tool') as run:
             with prepared_audio(TranscriptionRequest(file_input=self.input, normalize=True)) as (path, _):
                 self.assertEqual(path.name, 'normalized.wav')
             self.assertEqual(run.call_count, 1)
@@ -133,8 +133,8 @@ class AudioTests(unittest.TestCase):
 
             return cues(), None
 
-        with patch('src.core.transcribe_generator.prepared_audio', side_effect=prepare), \
-             patch('src.core.transcribe_generator.select_device', return_value=('cpu', 'int8')), \
+        with patch('trscribe.core.transcribe_generator.prepared_audio', side_effect=prepare), \
+             patch('trscribe.core.transcribe_generator.select_device', return_value=('cpu', 'int8')), \
              patch.dict(sys.modules, {'faster_whisper': SimpleNamespace(WhisperModel=lambda *a, **k: SimpleNamespace(transcribe=transcribe))}):
             cues = generate_subtitles(str(self.input), ModelSize.TINY, normalize=True, extra_display_time=0.0)
         self.assertEqual((cues[0].start, cues[0].end), (2.0, 3.0))
@@ -166,9 +166,9 @@ class AudioTests(unittest.TestCase):
             paths.append(path)
             raise RuntimeError('conversion failed')
 
-        with patch('src.core.audio.shutil.which', return_value='/tool'), \
-             patch('src.core.audio.probe_audio', return_value=ProbeResult(streams=[AudioTiming(duration=1.0)])), \
-             patch('src.core.audio.run_media_tool', side_effect=fail_conversion):
+        with patch('trscribe.core.audio.shutil.which', return_value='/tool'), \
+             patch('trscribe.core.audio.probe_audio', return_value=ProbeResult(streams=[AudioTiming(duration=1.0)])), \
+             patch('trscribe.core.audio.run_media_tool', side_effect=fail_conversion):
             with self.assertRaisesRegex(RuntimeError, 'conversion failed'):
                 with prepared_audio(TranscriptionRequest(file_input=self.input, normalize=True)):
                     self.fail('Normalization should fail')
@@ -177,16 +177,16 @@ class AudioTests(unittest.TestCase):
     def test_cli_normalization_choice(self):
         """Forward explicit opt-in and opt-out choices to the transcription pipeline."""
         for flag, expected in [('--normalize', True), ('--no-normalize', False)]:
-            with patch('src.core.transcribe_generator.generate_subtitles', return_value=[]) as generate, \
-                 patch('src.core.file_manager.FileManager.export_subtitles'), \
+            with patch('trscribe.core.transcribe_generator.generate_subtitles', return_value=[]) as generate, \
+                 patch('trscribe.core.file_manager.FileManager.export_subtitles'), \
                  contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(main(['transcribe', str(self.input), flag]), 0)
                 self.assertEqual(generate.call_args.kwargs['normalize'], expected)
 
     def test_tool_failure_is_reported(self):
         """Convert FFmpeg failures into errors the CLI can display without a traceback."""
-        from src.core.audio import run_media_tool
-        with patch('src.core.audio.subprocess.run', side_effect=subprocess.CalledProcessError(1, ['ffmpeg'], stderr='invalid audio')):
+        from trscribe.core.audio import run_media_tool
+        with patch('trscribe.core.audio.subprocess.run', side_effect=subprocess.CalledProcessError(1, ['ffmpeg'], stderr='invalid audio')):
             with self.assertRaisesRegex(RuntimeError, 'invalid audio'):
                 run_media_tool(['ffmpeg'])
 
